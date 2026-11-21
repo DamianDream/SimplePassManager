@@ -79,7 +79,7 @@ let isSkeletonMounted = false;
 
 function setupDomSkeleton(rootEl) {
   rootEl.innerHTML = `
-    <div id="sp-auth-container" style="display:none; width:100%; height:100%;"></div>
+    <div id="sp-auth-container" class="sp-auth-container" style="display:none; width:100%; height:100%; flex-direction:column; align-items:center; justify-content:center;"></div>
     <div id="sp-main-layout" style="display:none; position:relative; width:100%; height:100%; flex-direction:column; overflow:hidden;">
       <div id="sp-header-container"></div>
       <div id="sp-drawer-container"></div>
@@ -112,6 +112,9 @@ export function renderApp() {
     currentRenderedView = null;
     mainLayout.style.display = 'none';
     authContainer.style.display = 'flex';
+    authContainer.style.flexDirection = 'column';
+    authContainer.style.alignItems = 'center';
+    authContainer.style.justifyContent = 'center';
     authContainer.innerHTML = renderAuthView();
     attachAuthHandlers({ renderApp });
     return;
