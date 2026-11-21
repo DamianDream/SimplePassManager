@@ -23,17 +23,32 @@ export function renderAuthView() {
               <div class="sp-field-error" id="sp-err-proj-name"></div>
             </div>
             <div>
-              <input type="password" id="sp-init-pwd" class="sp-input" placeholder="${t('auth.master_pwd_placeholder')}" />
+              <div class="sp-input-with-action">
+                <input type="password" id="sp-init-pwd" class="sp-input" placeholder="${t('auth.master_pwd_placeholder')}" style="padding-right: 36px;" />
+                <button type="button" class="sp-input-action-btn" id="sp-init-toggle-pwd-vis" title="Toggle visibility">
+                  ${icons.iEye}
+                </button>
+              </div>
               <div class="sp-field-error" id="sp-err-pwd"></div>
               <div id="sp-init-pwd-strength"></div>
             </div>
             <div>
-              <input type="password" id="sp-init-pwd2" class="sp-input" placeholder="${t('auth.repeat_pwd_placeholder')}" />
+              <div class="sp-input-with-action">
+                <input type="password" id="sp-init-pwd2" class="sp-input" placeholder="${t('auth.repeat_pwd_placeholder')}" style="padding-right: 36px;" />
+                <button type="button" class="sp-input-action-btn" id="sp-init-toggle-pwd2-vis" title="Toggle visibility">
+                  ${icons.iEye}
+                </button>
+              </div>
               <div class="sp-field-error" id="sp-err-pwd2"></div>
             </div>
             <button type="submit" class="sp-btn-primary" style="justify-content:center; margin-top: 6px;">
               ${t('auth.create_profile_btn')}
             </button>
+            <div style="text-align:center; margin-top: 10px;">
+              <button type="button" class="sp-link-btn" id="sp-btn-gen-init-pwd" style="color:var(--text-muted); font-size:12px; cursor:pointer;">
+                ${t('auth.generate_random_pwd_link')}
+              </button>
+            </div>
           </form>
         </div>
       </div>
@@ -55,18 +70,31 @@ export function renderAuthView() {
               <div class="sp-field-error" id="sp-err-new-db-name"></div>
             </div>
             <div>
-              <input type="password" id="sp-new-db-pwd" class="sp-input" placeholder="${t('auth.master_pwd_placeholder')}" />
+              <div class="sp-input-with-action">
+                <input type="password" id="sp-new-db-pwd" class="sp-input" placeholder="${t('auth.master_pwd_placeholder')}" style="padding-right: 36px;" />
+                <button type="button" class="sp-input-action-btn" id="sp-new-db-toggle-pwd-vis" title="Toggle visibility">
+                  ${icons.iEye}
+                </button>
+              </div>
               <div class="sp-field-error" id="sp-err-new-db-pwd"></div>
               <div id="sp-new-db-pwd-strength"></div>
             </div>
             <div>
-              <input type="password" id="sp-new-db-pwd2" class="sp-input" placeholder="${t('auth.repeat_pwd_placeholder')}" />
+              <div class="sp-input-with-action">
+                <input type="password" id="sp-new-db-pwd2" class="sp-input" placeholder="${t('auth.repeat_pwd_placeholder')}" style="padding-right: 36px;" />
+                <button type="button" class="sp-input-action-btn" id="sp-new-db-toggle-pwd2-vis" title="Toggle visibility">
+                  ${icons.iEye}
+                </button>
+              </div>
               <div class="sp-field-error" id="sp-err-new-db-pwd2"></div>
             </div>
             <button type="submit" class="sp-btn-primary" style="justify-content:center; margin-top: 6px;">
               ${icons.iPlus} ${t('auth.create_and_enter_btn')}
             </button>
-            <div style="text-align:center; margin-top: 8px;">
+            <div style="text-align:center; margin-top: 8px; display:flex; flex-direction:column; gap:6px; align-items:center;">
+              <button type="button" class="sp-link-btn" id="sp-btn-gen-new-db-pwd" style="color:var(--text-muted); font-size:12px; cursor:pointer;">
+                ${t('auth.generate_random_pwd_link')}
+              </button>
               <button type="button" class="sp-link-btn" id="sp-btn-cancel-new-db">${t('auth.cancel_btn')}</button>
             </div>
           </form>

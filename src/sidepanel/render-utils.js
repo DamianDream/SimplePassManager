@@ -102,18 +102,23 @@ export function renderPasswordStrengthBar(inputId, containerId) {
       container.innerHTML = '';
       return;
     }
-    const score = evaluatePasswordStrength(val);
+    const result = evaluatePasswordStrength(val);
+    const scoreVal = typeof result === 'number' ? result : (result?.score ?? 0);
     let color = 'var(--danger, #ef4444)';
     let width = '25%';
     let label = t('generator.weak');
 
-    if (score >= 4) {
-      color = 'var(--success, #10b981)';
+    if (scoreVal >= 90) {
+      color = 'var(--sp-primary, #bdfb00)';
       width = '100%';
+      label = t('generator.very_strong');
+    } else if (scoreVal >= 70) {
+      color = 'var(--success, #10b981)';
+      width = '75%';
       label = t('generator.strong');
-    } else if (score >= 2) {
+    } else if (scoreVal >= 40) {
       color = '#f59e0b';
-      width = '60%';
+      width = '50%';
       label = t('generator.medium');
     }
 

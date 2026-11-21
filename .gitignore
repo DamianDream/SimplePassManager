@@ -2,6 +2,7 @@ node_modules/
 dist/
 *.zip
 !landing/simplepass-chrome.zip
+simplepass-chrome/
 .DS_Store
 *.local
 .env

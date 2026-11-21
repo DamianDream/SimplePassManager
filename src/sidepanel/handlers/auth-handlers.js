@@ -30,6 +30,7 @@ import {
 import { createSession } from '../../core/session.js';
 import { generatePassword } from '../../core/generator.js';
 import { t } from '../../core/i18n.js';
+import * as icons from '../../icons/icons.js';
 import { panelState, getRemainingLockoutSeconds } from '../panel-state.js';
 import {
   showFieldError,
@@ -57,6 +58,49 @@ export function attachAuthHandlers({ onReRenderAuth, syncCachedFavicons }) {
     });
     renderPasswordStrengthBar('sp-init-pwd', 'sp-init-pwd-strength');
 
+    // Generate random master password link handler
+    const btnGenInit = document.getElementById('sp-btn-gen-init-pwd');
+    if (btnGenInit) {
+      btnGenInit.addEventListener('click', () => {
+        const p1 = document.getElementById('sp-init-pwd');
+        const p2 = document.getElementById('sp-init-pwd2');
+        if (!p1 || !p2) return;
+        const newPwd = generatePassword({ length: 20 });
+        p1.value = newPwd;
+        p2.value = newPwd;
+        p1.type = 'text';
+        p2.type = 'text';
+        const toggleVis1 = document.getElementById('sp-init-toggle-pwd-vis');
+        if (toggleVis1) toggleVis1.innerHTML = icons.iEyeOff;
+        const toggleVis2 = document.getElementById('sp-init-toggle-pwd2-vis');
+        if (toggleVis2) toggleVis2.innerHTML = icons.iEyeOff;
+        p1.dispatchEvent(new Event('input', { bubbles: true }));
+        p2.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+
+    // Toggle password visibility handlers
+    const toggleVis1 = document.getElementById('sp-init-toggle-pwd-vis');
+    if (toggleVis1) {
+      toggleVis1.addEventListener('click', () => {
+        const p1 = document.getElementById('sp-init-pwd');
+        if (!p1) return;
+        const isPwd = p1.type === 'password';
+        p1.type = isPwd ? 'text' : 'password';
+        toggleVis1.innerHTML = isPwd ? icons.iEyeOff : icons.iEye;
+      });
+    }
+    const toggleVis2 = document.getElementById('sp-init-toggle-pwd2-vis');
+    if (toggleVis2) {
+      toggleVis2.addEventListener('click', () => {
+        const p2 = document.getElementById('sp-init-pwd2');
+        if (!p2) return;
+        const isPwd = p2.type === 'password';
+        p2.type = isPwd ? 'text' : 'password';
+        toggleVis2.innerHTML = isPwd ? icons.iEyeOff : icons.iEye;
+      });
+    }
+
     const initForm = document.getElementById('sp-init-form');
     if (initForm) {
       initForm.addEventListener('submit', async e => {
@@ -83,6 +127,49 @@ export function attachAuthHandlers({ onReRenderAuth, syncCachedFavicons }) {
       }
     });
     renderPasswordStrengthBar('sp-new-db-pwd', 'sp-new-db-pwd-strength');
+
+    // Generate random password handler for new DB
+    const btnGenNewDb = document.getElementById('sp-btn-gen-new-db-pwd');
+    if (btnGenNewDb) {
+      btnGenNewDb.addEventListener('click', () => {
+        const p1 = document.getElementById('sp-new-db-pwd');
+        const p2 = document.getElementById('sp-new-db-pwd2');
+        if (!p1 || !p2) return;
+        const newPwd = generatePassword({ length: 20 });
+        p1.value = newPwd;
+        p2.value = newPwd;
+        p1.type = 'text';
+        p2.type = 'text';
+        const toggleVis1 = document.getElementById('sp-new-db-toggle-pwd-vis');
+        if (toggleVis1) toggleVis1.innerHTML = icons.iEyeOff;
+        const toggleVis2 = document.getElementById('sp-new-db-toggle-pwd2-vis');
+        if (toggleVis2) toggleVis2.innerHTML = icons.iEyeOff;
+        p1.dispatchEvent(new Event('input', { bubbles: true }));
+        p2.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+
+    // Toggle password visibility handlers for new DB
+    const toggleNewDbVis1 = document.getElementById('sp-new-db-toggle-pwd-vis');
+    if (toggleNewDbVis1) {
+      toggleNewDbVis1.addEventListener('click', () => {
+        const p1 = document.getElementById('sp-new-db-pwd');
+        if (!p1) return;
+        const isPwd = p1.type === 'password';
+        p1.type = isPwd ? 'text' : 'password';
+        toggleNewDbVis1.innerHTML = isPwd ? icons.iEyeOff : icons.iEye;
+      });
+    }
+    const toggleNewDbVis2 = document.getElementById('sp-new-db-toggle-pwd2-vis');
+    if (toggleNewDbVis2) {
+      toggleNewDbVis2.addEventListener('click', () => {
+        const p2 = document.getElementById('sp-new-db-pwd2');
+        if (!p2) return;
+        const isPwd = p2.type === 'password';
+        p2.type = isPwd ? 'text' : 'password';
+        toggleNewDbVis2.innerHTML = isPwd ? icons.iEyeOff : icons.iEye;
+      });
+    }
 
     const btnCancelNew = document.getElementById('sp-btn-cancel-new-db');
     if (btnCancelNew) {

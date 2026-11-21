@@ -6,6 +6,7 @@ import {
 } from '../src/core/crypto.js';
 import { normalizeVaultData, passFormatToItem, itemToPassFormat, itemsToCsv, csvToItems, parseCsv, itemsToBitwardenJson } from '../src/core/storage.js';
 import { LOCK_INTERVALS } from '../src/core/session.js';
+import { generatePassword, evaluatePasswordStrength } from '../src/core/generator.js';
 import { runSecurityAudit, auditItem, hashPasswordForAudit } from '../src/core/security-audit.js';
 
 
@@ -1429,6 +1430,27 @@ async function runTests() {
     assert(report.healthScore > 0 && report.healthScore < 100, 'Score must reflect weighted deductions');
   }
   console.log('   ✓ F3 Password Health & Security Audit Engine verified');
+
+  // Test 41: Password Strength Evaluator & Master Password Generation
+  console.log('41. Testing Password Strength Evaluator & Master Password Generator...');
+  {
+    const emptyStrength = evaluatePasswordStrength('');
+    assert.strictEqual(emptyStrength.score, 0, 'Empty password should have 0 score');
+
+    const weakStrength = evaluatePasswordStrength('12345');
+    assert(weakStrength.score < 40, 'Short password should be weak');
+    assert.strictEqual(weakStrength.label, 'Weak');
+
+    const genPwd = generatePassword({ length: 20 });
+    assert.strictEqual(genPwd.length, 20, 'Generated password should have length 20');
+    const masterValidation = validateMasterPassword(genPwd);
+    assert.strictEqual(masterValidation.valid, true, 'Generated password must be valid master password');
+
+    const strongStrength = evaluatePasswordStrength(genPwd);
+    assert(strongStrength.score >= 90, 'Generated 20-char password with symbols must score >= 90');
+    assert.strictEqual(strongStrength.label, 'Very Strong');
+  }
+  console.log('   ✓ Password Strength Evaluator & Master Password Generator verified');
 
   console.log('\nAll core unit tests passed successfully! ✅');
 }
