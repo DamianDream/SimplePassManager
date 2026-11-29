@@ -3,13 +3,21 @@
  * Tracks user activity and triggers lock callback after configured minutes of inactivity.
  */
 
+import { updateSessionActivity } from '../core/session.js';
+
 let timer = null;
 let currentMinutes = 15;
 let currentOnLock = null;
 let isStarted = false;
+let lastSessionActivitySync = 0;
 
 function onUserActivity() {
   if (!isStarted || currentMinutes <= 0) return;
+  const now = Date.now();
+  if (now - lastSessionActivitySync > 15000) {
+    lastSessionActivitySync = now;
+    updateSessionActivity();
+  }
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     if (typeof currentOnLock === 'function') {

@@ -77,6 +77,12 @@ export function generatePassword(options = {}) {
   return chars.join('');
 }
 
+// shortcut: substring blocklist instead of a real estimator, switch to zxcvbn if the meter must resist dictionary words
+const COMMON_PATTERNS = [
+  'password', 'passw0rd', 'qwerty', 'asdfgh', 'zxcvbn', '12345', '54321', '11111', '00000',
+  'abc123', 'letmein', 'welcome', 'admin', 'iloveyou', 'monkey', 'dragon', 'пароль', 'йцукен'
+];
+
 /**
  * Calculates password strength score (0 to 100) and label
  */
@@ -93,7 +99,14 @@ export function evaluatePasswordStrength(password) {
   if (/[0-9]/.test(password)) score += 15;
   if (/[^a-zA-Z0-9]/.test(password)) score += 15;
 
-  score = Math.min(100, score);
+  // Length and character classes alone overrate repeats ('aaaa…') and well-known passwords ('Password1!')
+  const uniqueChars = new Set(password).size;
+  if (uniqueChars <= 4) score = Math.min(score, 30);
+  else if (uniqueChars < Math.min(8, password.length / 2)) score -= 20;
+  const lowered = password.toLowerCase();
+  if (COMMON_PATTERNS.some(p => lowered.includes(p))) score -= 30;
+
+  score = Math.max(0, Math.min(100, score));
 
   if (score < 40) return { score, label: 'Weak', color: '#ef4444' };
   if (score < 70) return { score, label: 'Moderate', color: '#f59e0b' };

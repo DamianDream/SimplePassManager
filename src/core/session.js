@@ -15,9 +15,41 @@ export const LOCK_INTERVALS = {
 };
 
 const SESSION_STORAGE_KEY = 'sp_active_session';
+const SESSION_EXPIRE_ALARM = 'sp-session-expire';
+
+// Background worker removes the session when this alarm fires (see background.js)
+export function scheduleSessionExpiry(expiresAt, autolockMinutes = 0) {
+  if (typeof chrome === 'undefined' || !chrome.alarms) return;
+  const now = Date.now();
+  const candidates = [];
+  if (expiresAt > 0 && expiresAt > now) candidates.push(expiresAt);
+  if (autolockMinutes > 0) candidates.push(now + autolockMinutes * 60 * 1000);
+
+  if (candidates.length > 0) {
+    const earliest = Math.min(...candidates);
+    chrome.alarms.create(SESSION_EXPIRE_ALARM, { when: earliest });
+  } else {
+    chrome.alarms.clear(SESSION_EXPIRE_ALARM);
+  }
+}
 
 // In-memory reference for currently unlocked MEK
 let inMemoryMek = null;
+
+export async function updateSessionActivity() {
+  const now = Date.now();
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
+    try {
+      chrome.storage.session.get(SESSION_STORAGE_KEY, res => {
+        const data = res && res[SESSION_STORAGE_KEY];
+        if (data && data.token) {
+          data.lastActivity = now;
+          chrome.storage.session.set({ [SESSION_STORAGE_KEY]: data });
+        }
+      });
+    } catch (_) {}
+  }
+}
 
 function bufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -100,6 +132,7 @@ export async function createSession(rawMek, lockIntervalId = 'session') {
     token: bufferToBase64(rawBytes),
     isRawMek: true,
     createdAt: now,
+    lastActivity: now,
     expiresAt: expiresAt,
     intervalId: interval.id
   };
@@ -121,6 +154,16 @@ export async function createSession(rawMek, lockIntervalId = 'session') {
   } else {
     await new Promise(resolve => storage.set({ [SESSION_STORAGE_KEY]: sessionData }, resolve));
   }
+
+  let autolockMinutes = 15;
+  try {
+    const cfg = await new Promise(resolve => storage.get('sp_config', res => resolve(res ? res.sp_config : null)));
+    if (cfg && cfg.autolockMinutes !== undefined) {
+      autolockMinutes = Number(cfg.autolockMinutes);
+    }
+  } catch (_) {}
+
+  scheduleSessionExpiry(expiresAt, autolockMinutes);
 
   return sessionData;
 }
@@ -169,6 +212,23 @@ export async function restoreSession() {
     return null;
   }
 
+  // Check inactivity autolock if autolockMinutes > 0
+  let autolockMinutes = 15;
+  try {
+    const cfg = await new Promise(resolve => storage.get('sp_config', res => resolve(res ? res.sp_config : null)));
+    if (cfg && cfg.autolockMinutes !== undefined) {
+      autolockMinutes = Number(cfg.autolockMinutes);
+    }
+  } catch (_) {}
+
+  if (autolockMinutes > 0 && data.lastActivity) {
+    const elapsed = now - data.lastActivity;
+    if (elapsed > autolockMinutes * 60 * 1000) {
+      await destroySession();
+      return null;
+    }
+  }
+
   try {
     const rawMek = new Uint8Array(base64ToBuffer(data.token));
     if (rawMek.length !== 32) {
@@ -195,6 +255,7 @@ export async function destroySession() {
     try { inMemoryMek.fill(0); } catch (_) {}
   }
   inMemoryMek = null;
+  scheduleSessionExpiry(0);
   const storage = getStorage();
 
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {

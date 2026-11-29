@@ -11,12 +11,14 @@ body.theme-light {
   --text-muted: #5A5A5E;
   --text-dim: #8A8A90;
 
-  --accent: #BADC00;
-  --accent-hover: #A6C500;
-  --accent-glow: rgba(186, 220, 0, 0.25);
+  --accent: #BDFB00;
+  --accent-hover: #A8E000;
+  --accent-glow: rgba(189, 251, 0, 0.25);
   --accent-text: #1F1F21;
+  --sp-primary: var(--accent);
+  --text-accent-strong: #15803d;
 
-  --success: #BADC00;
+  --success: #15803d;
   --warning: #f59e0b;
   --danger: #ef4444;
   --danger-hover: #dc2626;
@@ -38,12 +40,14 @@ body.theme-dark {
   --text-muted: #A1A1A8;
   --text-dim: #71717A;
 
-  --accent: #BADC00;
-  --accent-hover: #A6C500;
-  --accent-glow: rgba(186, 220, 0, 0.25);
+  --accent: #BDFB00;
+  --accent-hover: #A8E000;
+  --accent-glow: rgba(189, 251, 0, 0.25);
   --accent-text: #1F1F21;
+  --sp-primary: var(--accent);
+  --text-accent-strong: #BDFB00;
 
-  --success: #BADC00;
+  --success: #BDFB00;
   --warning: #f59e0b;
   --danger: #ef4444;
   --danger-hover: #dc2626;
@@ -881,7 +885,7 @@ body.theme-light .sp-pill-risk-strong.active {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* vertical centering comes from .sp-auth-box margin:auto, which never clips the top when content overflows */
   overflow-y: auto;
   overflow-x: hidden;
   box-sizing: border-box;
@@ -891,10 +895,9 @@ body.theme-light .sp-pill-risk-strong.active {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   width: 100%;
-  height: 100%;
   min-height: 100%;
+  flex-shrink: 0;
   padding: 24px;
   text-align: center;
   box-sizing: border-box;

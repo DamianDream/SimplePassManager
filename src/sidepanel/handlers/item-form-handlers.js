@@ -8,11 +8,11 @@ import * as icons from '../../icons/icons.js';
 import { generatePassword } from '../../core/generator.js';
 import { extractCleanDomain, extractDomainName } from '../../core/domain.js';
 import { validateTagName, getCategoryColorDef, getCategoryCssVars } from '../../core/categories.js';
-import { getStoredConfig, saveStoredConfig } from '../../core/storage.js';
+import { getStoredConfig, saveStoredConfig, csvToItems } from '../../core/storage.js';
 import { resolveFavicon, getCachedFavicon } from '../../core/favicon.js';
 import { panelState, saveFormDraftFromDOM, clearFormDraft } from '../panel-state.js';
 import { showToast, escapeHtml } from '../render-utils.js';
-import { saveItem, deleteItem, downloadItemAsCsv, persistVaultChanges, parseCsvFile } from '../vault-operations.js';
+import { saveItem, deleteItem, downloadItemAsCsv, persistVaultChanges } from '../vault-operations.js';
 import { renderFormTagsSelectedHtml } from '../views/item-form.js';
 
 export function attachItemFormHandlers({ renderApp }) {
@@ -523,10 +523,8 @@ export function attachItemFormHandlers({ renderApp }) {
       try {
         const text = await file.text();
         const activeProj = getActiveProject();
-        const imported = parseCsvFile(text);
-        imported.forEach(it => {
-          it.projectId = activeProj ? activeProj.id : 'proj_default';
-        });
+        const { items: imported } = csvToItems(text, activeProj ? activeProj.id : 'proj_default');
+        if (imported.length === 0) throw new Error(t('settings.csv_import_empty'));
         state.items = [...state.items, ...imported];
         await persistVaultChanges();
         showToast(t('settings.csv_import_success', { count: imported.length }));

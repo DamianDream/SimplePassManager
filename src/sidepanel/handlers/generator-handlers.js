@@ -59,7 +59,7 @@ export function attachGeneratorHandlers() {
     btnCopy.addEventListener('click', () => {
       if (panelState.currentGeneratedPassword) {
         copyToClipboard(panelState.currentGeneratedPassword);
-        showToast(t('toasts.pwd_copied'));
+        showToast(t('toasts.password_copied'));
         if (typeof chrome !== 'undefined' && chrome.alarms) {
           chrome.alarms.create('clearClipboardAlarm', { delayInMinutes: 0.5 });
         }

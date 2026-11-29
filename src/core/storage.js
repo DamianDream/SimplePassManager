@@ -684,8 +684,8 @@ export function itemsToCsv(items = []) {
 
 /**
  * Converts parsed CSV text into SimplePass items.
- * Strict column order: login, pass, name, tag, url, note
- * Automatically detects and skips optional header row.
+ * With a recognizable header row (SimplePass, Chrome, Bitwarden, ... exports) columns are mapped by name;
+ * without one the strict column order login, pass, name, tag, url, note applies.
  * @param {string} csvText
  * @param {string} [projectId='proj_default']
  * @returns {{ items: Array<any>, newCategories: string[] }}
@@ -695,14 +695,23 @@ export function csvToItems(csvText, projectId = 'proj_default') {
   if (!rows || rows.length === 0) return { items: [], newCategories: [] };
 
   let startIndex = 0;
-  // Check if first row is header
-  const firstRow = rows[0].map(c => c.trim().toLowerCase());
-  if (
-    firstRow[0] === 'login' &&
-    (firstRow[1] === 'pass' || firstRow[1] === 'password')
-  ) {
+  let col = { login: 0, pass: 1, name: 2, tag: 3, url: 4, note: 5 };
+  // A header row is one that names the password column plus a login or title column
+  const headers = rows[0].map(c => c.trim().toLowerCase().replace(/[^a-z0-9_]/g, ''));
+  const findCol = (...names) => headers.findIndex(h => names.includes(h));
+  const headerCol = {
+    login: findCol('login', 'username', 'user', 'email', 'login_username'),
+    pass: findCol('pass', 'password', 'login_password'),
+    name: findCol('name', 'title', 'site'),
+    tag: findCol('tag', 'tags', 'category', 'folder', 'group'),
+    url: findCol('url', 'uri', 'website', 'login_uri'),
+    note: findCol('note', 'notes', 'comment')
+  };
+  if (headerCol.pass !== -1 && (headerCol.login !== -1 || headerCol.name !== -1)) {
+    col = headerCol;
     startIndex = 1;
   }
+  const cell = (row, idx) => (idx === -1 ? undefined : row[idx]);
 
   const items = [];
   const discoveredTags = new Set();
@@ -715,12 +724,12 @@ export function csvToItems(csvText, projectId = 'proj_default') {
       continue;
     }
 
-    const login = (row[0] || '').trim();
-    const pass = row[1] !== undefined ? row[1] : '';
-    const name = (row[2] || '').trim();
-    const tagRaw = (row[3] || '').trim();
-    const url = (row[4] || '').trim();
-    const note = row[5] !== undefined ? row[5] : '';
+    const login = (cell(row, col.login) || '').trim();
+    const pass = cell(row, col.pass) !== undefined ? cell(row, col.pass) : '';
+    const name = (cell(row, col.name) || '').trim();
+    const tagRaw = (cell(row, col.tag) || '').trim();
+    const url = (cell(row, col.url) || '').trim();
+    const note = cell(row, col.note) !== undefined ? cell(row, col.note) : '';
 
     // If completely blank row
     if (!login && !pass && !name && !url && !note) {

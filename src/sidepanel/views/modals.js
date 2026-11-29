@@ -20,8 +20,8 @@ export function renderProjectSwitcherPanel() {
         : `<span class="sp-badge-browser">${t('settings.badge_browser')}</span>`;
 
       return `
-      <div class="sp-project-item ${isActive ? 'active' : ''}" data-project-id="${p.id}">
-        <div class="sp-project-item-left" data-action="select-project" data-project-id="${p.id}">
+      <div class="sp-project-item ${isActive ? 'active' : ''}" data-project-id="${escapeHtml(p.id)}">
+        <div class="sp-project-item-left" data-action="select-project" data-project-id="${escapeHtml(p.id)}">
           <div class="sp-radio-indicator"></div>
           <div class="sp-project-info">
             <div style="display:flex; align-items:center; gap:6px;">

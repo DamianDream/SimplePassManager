@@ -129,7 +129,7 @@ export function attachVaultHandlers({ updateActiveTabDomain, renderApp }) {
         showToast(t('toasts.copied'));
       } else if (action === 'copy-pwd') {
         copyToClipboard(item.password || '');
-        showToast(t('toasts.pwd_copied'));
+        showToast(t('toasts.password_copied'));
         if (typeof chrome !== 'undefined' && chrome.alarms) {
           chrome.alarms.create('clearClipboardAlarm', { delayInMinutes: 0.5 });
         }
@@ -178,8 +178,9 @@ export async function triggerAutofill(item, forceFill = false) {
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage && panelState.activeTabId) {
     chrome.runtime.sendMessage(
       {
-        action: 'AUTOFILL_LOGIN',
+        type: 'AUTOFILL_LOGIN',
         tabId: panelState.activeTabId,
+        itemUrl,
         username: item.username,
         password: item.password,
         forceFill
@@ -205,7 +206,7 @@ export async function triggerAutofill(item, forceFill = false) {
           const tabDomain = response.tabDomain || 'current site';
           const itemDomain = response.itemDomain || 'this item';
           const confirmed = confirm(
-            t('toasts.domain_mismatch_warning', {
+            t('toasts.phishing_warning', {
               tabDomain,
               itemDomain
             })

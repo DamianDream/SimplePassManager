@@ -7,6 +7,7 @@ SimplePass Manager is an open-source, local-first password manager built with a 
 ## 1. Information Collection and Storage
 - **Local Storage Only**: All user passwords, logins, URLs, tags, notes, and profile configurations are stored strictly locally on your device within Chrome's sandboxed storage (`chrome.storage.local` and ephemeral in-memory `chrome.storage.session`).
 - **Master Password Protection**: Your master password is never stored on disk and is never transmitted over any network. It is used solely to derive encryption keys locally using PBKDF2 (SHA-256 with 600,000 iterations). Master Encryption Keys (MEK) are held ephemerally in secure memory and wiped when locking.
+- **Session Security & Optional 24-Hour Persistence**: For default lock intervals (`session`, `15m`, `1h`, `8h`), the decrypted MEK resides strictly in volatile memory and `chrome.storage.session`, completely purged on browser exit and upon inactivity timeout. If you explicitly choose the 24-hour convenience interval (`1day`), the ephemeral session key is temporarily kept in `chrome.storage.local` with an expiration timestamp and automatic background alarm cleanup; do not enable this mode on shared or public devices.
 - **Zero Telemetry**: SimplePass Manager contains no analytics, tracking pixels, diagnostic reporters, or third-party advertising SDKs.
 
 ## 2. Network Activity

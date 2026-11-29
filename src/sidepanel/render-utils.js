@@ -105,19 +105,23 @@ export function renderPasswordStrengthBar(inputId, containerId) {
     const result = evaluatePasswordStrength(val);
     const scoreVal = typeof result === 'number' ? result : (result?.score ?? 0);
     let color = 'var(--danger, #ef4444)';
+    let textColor = 'var(--danger, #ef4444)';
     let width = '25%';
     let label = t('generator.weak');
 
     if (scoreVal >= 90) {
       color = 'var(--sp-primary, #bdfb00)';
+      textColor = 'var(--text-accent-strong, #15803d)';
       width = '100%';
       label = t('generator.very_strong');
     } else if (scoreVal >= 70) {
       color = 'var(--success, #10b981)';
+      textColor = 'var(--success, #10b981)';
       width = '75%';
       label = t('generator.strong');
     } else if (scoreVal >= 40) {
       color = '#f59e0b';
+      textColor = '#f59e0b';
       width = '50%';
       label = t('generator.medium');
     }
@@ -127,7 +131,7 @@ export function renderPasswordStrengthBar(inputId, containerId) {
         <div style="height: 3px; width: 100%; background: var(--border-subtle); border-radius: 2px; overflow: hidden;">
           <div style="height: 100%; width: ${width}; background: ${color}; transition: width 0.2s ease, background 0.2s ease;"></div>
         </div>
-        <div style="font-size: 10px; color: ${color}; font-weight: 500; text-align: right;">${label}</div>
+        <div style="font-size: 10px; color: ${textColor}; font-weight: 500; text-align: right;">${label}</div>
       </div>
     `;
   };

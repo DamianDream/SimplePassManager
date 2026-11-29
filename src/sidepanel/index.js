@@ -28,7 +28,7 @@
  */
 
 import { state, updateState, subscribe, lockVault, getActiveProject } from '../core/state.js';
-import { panelState, saveFormDraftFromDOM } from './panel-state.js';
+import { panelState, saveFormDraftFromDOM, loadVaultLockout } from './panel-state.js';
 import { applyTheme } from './render-utils.js';
 import { handleSyncPassProject, syncCachedFaviconsFromItems } from './vault-operations.js';
 import {
@@ -79,7 +79,7 @@ let isSkeletonMounted = false;
 
 function setupDomSkeleton(rootEl) {
   rootEl.innerHTML = `
-    <div id="sp-auth-container" class="sp-auth-container" style="display:none; width:100%; height:100%; flex-direction:column; align-items:center; justify-content:center;"></div>
+    <div id="sp-auth-container" class="sp-auth-container" style="display:none;"></div>
     <div id="sp-main-layout" style="display:none; position:relative; width:100%; height:100%; flex-direction:column; overflow:hidden;">
       <div id="sp-header-container"></div>
       <div id="sp-drawer-container"></div>
@@ -112,15 +112,14 @@ export function renderApp() {
     currentRenderedView = null;
     mainLayout.style.display = 'none';
     authContainer.style.display = 'flex';
-    authContainer.style.flexDirection = 'column';
-    authContainer.style.alignItems = 'center';
-    authContainer.style.justifyContent = 'center';
     authContainer.innerHTML = renderAuthView();
-    attachAuthHandlers({ renderApp });
+    attachAuthHandlers({ onReRenderAuth: renderApp, syncCachedFavicons: syncCachedFaviconsFromItems });
     return;
   }
 
   authContainer.style.display = 'none';
+  // Hidden auth forms would otherwise keep the typed master password in their input values
+  authContainer.innerHTML = '';
   mainLayout.style.display = 'flex';
 
   headerContainer.innerHTML = renderHeader();
@@ -340,6 +339,14 @@ if (typeof chrome !== 'undefined' && chrome.tabs) {
   } catch (_) {}
 }
 
+// Background clears the stored session key on OS lock; an already open panel must drop its in-memory vault too.
+// The opt-in '1day' interval is meant to outlive lock/restart, so it is left alone.
+if (typeof chrome !== 'undefined' && chrome.idle && chrome.idle.onStateChanged) {
+  chrome.idle.onStateChanged.addListener(idleState => {
+    if (idleState === 'locked' && state.isUnlocked && state.lockInterval !== '1day') lockVault();
+  });
+}
+
 // ─── INITIALIZATION ──────────────────────────────────────────────────────────
 
 async function init() {
@@ -369,18 +376,9 @@ async function init() {
     currentSiteEnabled: storedConfig.currentSiteEnabled !== undefined ? storedConfig.currentSiteEnabled : true
   });
 
-  if (typeof chrome !== 'undefined' && chrome.storage) {
-    if (chrome.storage.local) {
-      chrome.storage.local.remove('sp_failed_attempts');
-    }
-    if (chrome.storage.session) {
-      chrome.storage.session.get(['sp_failed_attempts', 'sp_lockout_until'], res => {
-        panelState.failedAttempts = res.sp_failed_attempts || 0;
-        panelState.lockoutUntil = res.sp_lockout_until || 0;
-        if (!state.isUnlocked) renderApp();
-      });
-    }
-  }
+  const activeVaultId = await getActiveVaultId();
+  panelState.cachedActiveVaultId = activeVaultId;
+  await loadVaultLockout(activeVaultId);
 
   const userCategories = storedConfig.categories || ['Work', 'Personal'];
   const fullCategories = ['All', ...userCategories.filter(c => c !== 'All')];

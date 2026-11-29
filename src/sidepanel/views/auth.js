@@ -48,6 +48,7 @@ export function renderAuthView() {
               <button type="button" class="sp-link-btn" id="sp-btn-gen-init-pwd" style="color:var(--text-muted); font-size:12px; cursor:pointer;">
                 ${t('auth.generate_random_pwd_link')}
               </button>
+              <div id="sp-init-gen-hint" style="display:none; margin-top:6px; font-size:11px; color:var(--text-muted); line-height:1.4;"></div>
             </div>
           </form>
         </div>
@@ -95,6 +96,7 @@ export function renderAuthView() {
               <button type="button" class="sp-link-btn" id="sp-btn-gen-new-db-pwd" style="color:var(--text-muted); font-size:12px; cursor:pointer;">
                 ${t('auth.generate_random_pwd_link')}
               </button>
+              <div id="sp-new-db-gen-hint" style="font-size:11px; color:var(--text-muted); line-height:1.4; display:none;"></div>
               <button type="button" class="sp-link-btn" id="sp-btn-cancel-new-db">${t('auth.cancel_btn')}</button>
             </div>
           </form>
@@ -153,7 +155,7 @@ export function renderAuthView() {
 
           <div class="sp-profile-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px; width:100%;">
             ${panelState.cachedVaultProfiles.map(p => `
-              <div class="sp-profile-select-item ${p.id === panelState.cachedActiveVaultId ? 'active' : ''}" data-vault-id="${p.id}">
+              <div class="sp-profile-select-item ${p.id === panelState.cachedActiveVaultId ? 'active' : ''}" data-vault-id="${escapeHtml(p.id)}">
                 <div style="display:flex; align-items:center; gap:10px;">
                   <span style="font-size:16px;">🗄️</span>
                   <span style="font-weight:${p.id === panelState.cachedActiveVaultId ? '600' : '500'}; font-size:13px; color:var(--text-main);">${escapeHtml(p.name)}</span>
@@ -198,7 +200,7 @@ export function renderAuthView() {
             <div class="sp-field-error" id="sp-err-unlock" ${panelState.failedAttempts > 0 && !isLockedOut ? 'style="display:block;"' : ''}>${panelState.failedAttempts > 0 && !isLockedOut ? t('auth.lockout_attempt_error', { current: panelState.failedAttempts }) : ''}</div>
           </div>
 
-          <button type="submit" class="sp-btn-primary" ${isLockedOut ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''} style="justify-content:center; margin-top: 6px;">
+          <button type="submit" class="sp-btn-primary" ${isLockedOut ? 'disabled' : ''} style="justify-content:center; margin-top: 6px;${isLockedOut ? ' opacity:0.5; cursor:not-allowed;' : ''}">
             ${icons.iUnlock} ${t('auth.unlock_btn')}
           </button>
 

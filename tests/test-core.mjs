@@ -1452,6 +1452,76 @@ async function runTests() {
   }
   console.log('   ✓ Password Strength Evaluator & Master Password Generator verified');
 
+  // Test 42: Anti-phishing domain hardening & autofill message contract
+  console.log('42. Testing anti-phishing domain hardening & autofill message contract...');
+  {
+    const { getRegistrableDomain } = await import('../src/core/psl.js');
+    const { isItemMatchingDomain } = await import('../src/core/domain.js');
+    const { readFileSync } = await import('node:fs');
+
+    assert.strictEqual(getRegistrableDomain('https://github.com:x@evil.com/login'), 'evil.com', 'Userinfo must not spoof the host');
+    assert.strictEqual(getRegistrableDomain('https://www.gist.github.com/x'), 'github.com');
+    assert.strictEqual(getRegistrableDomain('sub.amazon.co.uk'), 'amazon.co.uk');
+    assert.strictEqual(getRegistrableDomain('localhost:3000'), 'localhost');
+    assert.strictEqual(getRegistrableDomain('http://192.168.0.104:4321/a'), '192.168.0.104');
+    assert.notStrictEqual(
+      getRegistrableDomain('https://evil.vercel.app'),
+      getRegistrableDomain('https://myapp.vercel.app'),
+      'Tenants of a shared hosting suffix must not share a registrable domain'
+    );
+    assert(!isItemMatchingDomain({ url: 'https://user1.github.io' }, 'user2.github.io'), 'github.io tenants must not match each other');
+
+    // The sidepanel and the background worker must agree on the message shape
+    const sender = readFileSync(new URL('../src/sidepanel/handlers/vault-handlers.js', import.meta.url), 'utf8');
+    const receiver = readFileSync(new URL('../src/background.js', import.meta.url), 'utf8');
+    assert(/type: 'AUTOFILL_LOGIN',[\s\S]{0,120}itemUrl,/.test(sender), 'Sidepanel must send type AUTOFILL_LOGIN with itemUrl');
+    assert(receiver.includes("message.type === 'AUTOFILL_LOGIN'"), 'Background must handle type AUTOFILL_LOGIN');
+    assert(receiver.includes('!tabRegistrable || !itemRegistrable'), 'Domain check must fail closed');
+  }
+  console.log('   ✓ Anti-phishing domain hardening & autofill message contract verified');
+
+  // Test 43: Sidepanel wiring, CSV header mapping, strength penalties
+  console.log('43. Testing sidepanel view/handler wiring, CSV header mapping & strength penalties...');
+  {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8');
+    const dirText = rel => readdirSync(new URL(rel, import.meta.url)).map(f => read(rel + f)).join('\n');
+
+    // Every interactive element a view renders must be picked up by some handler (a refactor once dropped several)
+    const views = dirText('../src/sidepanel/views/');
+    const handlers = dirText('../src/sidepanel/handlers/') + read('../src/sidepanel/index.js');
+    // Handled without their own id: the click bubbles to #sp-active-domain-banner / #sp-project-select-trigger
+    const viaParent = ['sp-filter-domain', 'sp-project-dropdown-toggle'];
+    const ids = [...views.matchAll(/<(?:button|form|a|input type="file")\b[^>]*?\bid="(sp-[a-z0-9-]+)"/g)].map(m => m[1]);
+    assert(ids.length > 50, 'View id scan must find the interactive elements');
+    // Auth generator links are addressed by prefix: sp-btn-gen-${prefix}-pwd, sp-${prefix}-toggle-pwd${n}-vis
+    const isWired = id => handlers.includes(id) || /^sp-btn-gen-.+-pwd$|^sp-.+-toggle-pwd2?-vis$/.test(id);
+    const unwired = ids.filter(id => !viaParent.includes(id) && !isWired(id));
+    assert.deepStrictEqual(unwired, [], 'Interactive view elements without a handler');
+
+    // Every literal t('section.key') in the code must exist, otherwise the UI shows the raw key
+    const dict = JSON.parse(read('../src/locales/translations.json'));
+    const sources = views + handlers + ['vault-operations.js', 'render-utils.js', 'autolock.js'].map(f => read('../src/sidepanel/' + f)).join('\n');
+    const usedKeys = [...new Set([...sources.matchAll(/\bt\('([a-z_]+(?:\.[a-zA-Z0-9_]+)+)'/g)].map(m => m[1]))];
+    const missingKeys = usedKeys.filter(k => !k.split('.').reduce((o, part) => (o && typeof o === 'object' ? o[part] : undefined), dict));
+    assert.deepStrictEqual(missingKeys, [], 'Translation keys used in the sidepanel but missing from translations.json');
+
+    // Browser-export CSV (name,url,username,password,note) is mapped by header, not by position
+    const { csvToItems } = await import('../src/core/storage.js');
+    const { items: chromeItems } = csvToItems('name,url,username,password,note\nGitHub,https://github.com,dev,s3cret,hello\n', 'proj_x');
+    assert.strictEqual(chromeItems.length, 1);
+    assert.deepStrictEqual(
+      [chromeItems[0].title, chromeItems[0].url, chromeItems[0].username, chromeItems[0].password, chromeItems[0].notes],
+      ['GitHub', 'https://github.com', 'dev', 's3cret', 'hello']
+    );
+
+    assert(evaluatePasswordStrength('Password1!').score < 70, 'Common password must not rate Strong');
+    assert(evaluatePasswordStrength('Qwerty12345!').score < 70, 'Keyboard walk must not rate Strong');
+    assert(evaluatePasswordStrength('aaaaaaaaaaaaaaaaaaaa').score < 40, 'Repeated character must rate Weak');
+    assert(evaluatePasswordStrength('correct horse battery staple').score >= 70, 'Long passphrase stays Strong');
+  }
+  console.log('   ✓ Sidepanel wiring, CSV header mapping & strength penalties verified');
+
   console.log('\nAll core unit tests passed successfully! ✅');
 }
 

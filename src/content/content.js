@@ -41,7 +41,8 @@ function autofillCredentials(username, password) {
     if (username && candidates.length > 0) {
       // Pick the candidate immediately preceding the password input or matching username/login/email
       let bestCandidate = candidates.find(
-        c => /user|login|email|account|id/i.test(c.name || '') || /user|login|email|account|id/i.test(c.id || '')
+        c => /(?:user|login|email|account|username|userid|user_id|user-id)\b/i.test(c.name || '') ||
+             /(?:user|login|email|account|username|userid|user_id|user-id)\b/i.test(c.id || '')
       );
       if (!bestCandidate) {
         bestCandidate = candidates[0];
@@ -60,6 +61,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'DO_AUTOFILL') {
+    // Page navigated between the background domain check and this fill
+    if (message.expectedHost && message.expectedHost !== window.location.hostname) {
+      sendResponse({ success: false, reason: 'host_changed' });
+      return;
+    }
     const filled = autofillCredentials(message.username, message.password);
     sendResponse({ success: filled });
   } else if (message.type === 'GET_PAGE_FAVICON') {

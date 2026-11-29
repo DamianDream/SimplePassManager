@@ -3,7 +3,7 @@
  */
 
 import { state, updateState, switchProject, createProject, renameProject, deleteProjectCascade, copyToClipboard } from '../../core/state.js';
-import { encryptVault, decryptVault, unwrapMekWithPassword } from '../../core/crypto.js';
+import { encryptVault, decryptVault, unwrapMekWithPassword, validateMasterPassword } from '../../core/crypto.js';
 import { getStoredVault, itemsToCsv, itemsToBitwardenJson, normalizeVaultData } from '../../core/storage.js';
 import { t } from '../../core/i18n.js';
 import { panelState } from '../panel-state.js';
@@ -205,6 +205,16 @@ export function attachAllModalHandlers({ renderApp, handleSyncPassProject }) {
       const pwd = pwdInput ? pwdInput.value : '';
       if (!pwd) return;
 
+      // The backup file leaves the device, so its password gets the master password policy
+      const pwdVal = validateMasterPassword(pwd);
+      if (!pwdVal.valid) {
+        if (errEl) {
+          errEl.style.display = 'block';
+          errEl.textContent = t(`auth.${pwdVal.errorCode}`);
+        }
+        return;
+      }
+
       try {
         const backupData = {
           version: 1,
@@ -319,10 +329,12 @@ export function attachAllModalHandlers({ renderApp, handleSyncPassProject }) {
       try {
         const decrypted = await decryptVault(panelState.importBackupData.envelope, pwd);
         const normalized = normalizeVaultData(decrypted);
-        const incomingItems = (normalized.items || []).map((item, idx) => ({
+        // Fresh ids: a backup restored into its own vault would otherwise duplicate ids, and item actions go by id
+        const incomingItems = (normalized.items || []).map(item => ({
           ...item,
-          id: item.id || `item_${Date.now()}_${idx}`,
-          projectId: panelState.importBackupData.targetProjId || item.projectId || (state.projects[0]?.id || 'proj_default')
+          id: `item_${crypto.randomUUID()}`,
+          projectId: panelState.importBackupData.targetProjId || item.projectId || (state.projects[0]?.id || 'proj_default'),
+          favicon: (typeof item.favicon === 'string' && (item.favicon.startsWith('data:image/') || /^https:\/\//i.test(item.favicon))) ? item.favicon : undefined
         }));
 
         if (incomingItems.length === 0) {

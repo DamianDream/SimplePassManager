@@ -146,7 +146,7 @@ export function renderCardsListHtml() {
       }
 
       return `
-        <div class="sp-card ${isMatched ? 'sp-card-matched' : ''}" data-id="${item.id}">
+        <div class="sp-card ${isMatched ? 'sp-card-matched' : ''}" data-id="${escapeHtml(item.id)}">
           <div class="sp-card-left" data-action="view">
             <div class="sp-card-avatar">${avatarContent}</div>
             <div class="sp-card-meta">

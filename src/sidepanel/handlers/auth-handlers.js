@@ -2,7 +2,7 @@
  * SimplePass Manager - Auth Event Handlers & Cryptographic Unlock Pipeline
  */
 
-import { state, updateState } from '../../core/state.js';
+import { state, updateState, copyToClipboard } from '../../core/state.js';
 import {
   validateMasterPassword,
   validateRecoveryPhraseWords,
@@ -31,7 +31,13 @@ import { createSession } from '../../core/session.js';
 import { generatePassword } from '../../core/generator.js';
 import { t } from '../../core/i18n.js';
 import * as icons from '../../icons/icons.js';
-import { panelState, getRemainingLockoutSeconds } from '../panel-state.js';
+import {
+  panelState,
+  getRemainingLockoutSeconds,
+  loadVaultLockout,
+  saveVaultLockout,
+  clearVaultLockout
+} from '../panel-state.js';
 import {
   showFieldError,
   clearFieldErrors,
@@ -58,26 +64,7 @@ export function attachAuthHandlers({ onReRenderAuth, syncCachedFavicons }) {
     });
     renderPasswordStrengthBar('sp-init-pwd', 'sp-init-pwd-strength');
 
-    // Generate random master password link handler
-    const btnGenInit = document.getElementById('sp-btn-gen-init-pwd');
-    if (btnGenInit) {
-      btnGenInit.addEventListener('click', () => {
-        const p1 = document.getElementById('sp-init-pwd');
-        const p2 = document.getElementById('sp-init-pwd2');
-        if (!p1 || !p2) return;
-        const newPwd = generatePassword({ length: 20 });
-        p1.value = newPwd;
-        p2.value = newPwd;
-        p1.type = 'text';
-        p2.type = 'text';
-        const toggleVis1 = document.getElementById('sp-init-toggle-pwd-vis');
-        if (toggleVis1) toggleVis1.innerHTML = icons.iEyeOff;
-        const toggleVis2 = document.getElementById('sp-init-toggle-pwd2-vis');
-        if (toggleVis2) toggleVis2.innerHTML = icons.iEyeOff;
-        p1.dispatchEvent(new Event('input', { bubbles: true }));
-        p2.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
+    attachGeneratePasswordLink('init');
 
     // Toggle password visibility handlers
     const toggleVis1 = document.getElementById('sp-init-toggle-pwd-vis');
@@ -128,26 +115,7 @@ export function attachAuthHandlers({ onReRenderAuth, syncCachedFavicons }) {
     });
     renderPasswordStrengthBar('sp-new-db-pwd', 'sp-new-db-pwd-strength');
 
-    // Generate random password handler for new DB
-    const btnGenNewDb = document.getElementById('sp-btn-gen-new-db-pwd');
-    if (btnGenNewDb) {
-      btnGenNewDb.addEventListener('click', () => {
-        const p1 = document.getElementById('sp-new-db-pwd');
-        const p2 = document.getElementById('sp-new-db-pwd2');
-        if (!p1 || !p2) return;
-        const newPwd = generatePassword({ length: 20 });
-        p1.value = newPwd;
-        p2.value = newPwd;
-        p1.type = 'text';
-        p2.type = 'text';
-        const toggleVis1 = document.getElementById('sp-new-db-toggle-pwd-vis');
-        if (toggleVis1) toggleVis1.innerHTML = icons.iEyeOff;
-        const toggleVis2 = document.getElementById('sp-new-db-toggle-pwd2-vis');
-        if (toggleVis2) toggleVis2.innerHTML = icons.iEyeOff;
-        p1.dispatchEvent(new Event('input', { bubbles: true }));
-        p2.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
+    attachGeneratePasswordLink('new-db');
 
     // Toggle password visibility handlers for new DB
     const toggleNewDbVis1 = document.getElementById('sp-new-db-toggle-pwd-vis');
@@ -267,11 +235,7 @@ export function attachAuthHandlers({ onReRenderAuth, syncCachedFavicons }) {
         if (vId && vId !== panelState.cachedActiveVaultId) {
           panelState.cachedActiveVaultId = vId;
           await setActiveVaultId(vId);
-          panelState.failedAttempts = 0;
-          panelState.lockoutUntil = 0;
-          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-            chrome.storage.session.remove(['sp_failed_attempts', 'sp_lockout_until']);
-          }
+          await loadVaultLockout(vId);
         }
         panelState.isProfileSelectorViewActive = false;
         onReRenderAuth();
@@ -358,6 +322,30 @@ export function attachAuthHandlers({ onReRenderAuth, syncCachedFavicons }) {
   }
 }
 
+// Fills both password fields with a fresh random password, reveals it and copies it so it can be saved before submit
+function attachGeneratePasswordLink(prefix) {
+  const btn = document.getElementById(`sp-btn-gen-${prefix}-pwd`);
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const newPwd = generatePassword({ length: 20 });
+    ['', '2'].forEach(n => {
+      const inp = document.getElementById(`sp-${prefix}-pwd${n}`);
+      if (!inp) return;
+      inp.value = newPwd;
+      inp.type = 'text';
+      const toggleVis = document.getElementById(`sp-${prefix}-toggle-pwd${n}-vis`);
+      if (toggleVis) toggleVis.innerHTML = icons.iEyeOff;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    copyToClipboard(newPwd);
+    const hint = document.getElementById(`sp-${prefix}-gen-hint`);
+    if (hint) {
+      hint.innerText = t('auth.generated_pwd_hint');
+      hint.style.display = 'block';
+    }
+  });
+}
+
 export async function handleUnlock(password, { onReRenderAuth, syncCachedFavicons }) {
   clearFieldErrors();
   const remainingSec = getRemainingLockoutSeconds();
@@ -372,8 +360,11 @@ export async function handleUnlock(password, { onReRenderAuth, syncCachedFavicon
     return;
   }
 
+  // Only a failed decryption is a wrong-password attempt; storage or session errors must not feed the lockout
+  let isDecrypted = false;
+  let envelope = null;
   try {
-    const envelope = await getStoredVault();
+    envelope = await getStoredVault();
     let rawMek = null;
     let keySlots = null;
     let decrypted = null;
@@ -381,6 +372,7 @@ export async function handleUnlock(password, { onReRenderAuth, syncCachedFavicon
     if ((envelope.version === 2 || envelope.version === 3) && envelope.keyByPassword) {
       rawMek = await unwrapMekWithPassword(envelope, password);
       decrypted = await decryptVaultWithMek(envelope, rawMek);
+      isDecrypted = true;
       if (envelope.version === 2) {
         const keyByPassword = await wrapMek(rawMek, password, 'mek-pwd');
         const keyByRecovery = envelope.keyByRecovery
@@ -397,6 +389,7 @@ export async function handleUnlock(password, { onReRenderAuth, syncCachedFavicon
       }
     } else {
       decrypted = await decryptVault(envelope, password);
+      isDecrypted = true;
       rawMek = generateMek();
       const newRecPhrase = generateRecoveryPhrase();
       const keyByPwd = await wrapMek(rawMek, password, 'mek-pwd');
@@ -417,11 +410,7 @@ export async function handleUnlock(password, { onReRenderAuth, syncCachedFavicon
         ? storedConfig.latestProjectId
         : normalized.projects[0].id;
 
-    panelState.failedAttempts = 0;
-    panelState.lockoutUntil = 0;
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-      chrome.storage.session.remove(['sp_failed_attempts', 'sp_lockout_until']);
-    }
+    await clearVaultLockout(panelState.cachedActiveVaultId);
 
     const session = await createSession(rawMek, state.lockInterval || 'session');
 
@@ -436,17 +425,16 @@ export async function handleUnlock(password, { onReRenderAuth, syncCachedFavicon
       sessionExpiresAt: session.expiresAt
     });
   } catch (err) {
+    if (isDecrypted || !envelope) {
+      showFieldError('sp-unlock-pwd', 'sp-err-unlock', err.message);
+      return;
+    }
     panelState.failedAttempts++;
     if (panelState.failedAttempts >= 3) {
       const delaySec = Math.min(600, 30 * Math.pow(2, panelState.failedAttempts - 3));
       panelState.lockoutUntil = Date.now() + delaySec * 1000;
     }
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-      chrome.storage.session.set({
-        sp_failed_attempts: panelState.failedAttempts,
-        sp_lockout_until: panelState.lockoutUntil
-      });
-    }
+    await saveVaultLockout(panelState.cachedActiveVaultId, panelState.failedAttempts, panelState.lockoutUntil);
 
     const remaining = getRemainingLockoutSeconds();
     if (remaining > 0) {
@@ -521,11 +509,7 @@ export async function handleCreateVault(projectName, password, confirmPassword, 
   });
 
   const session = await createSession(rawMek, 'session');
-  panelState.failedAttempts = 0;
-  panelState.lockoutUntil = 0;
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-    chrome.storage.session.remove(['sp_failed_attempts', 'sp_lockout_until']);
-  }
+  await clearVaultLockout(panelState.cachedActiveVaultId);
 
   panelState.newlyCreatedRecoveryPhrase = recoveryPhrase;
   updateState({
@@ -535,6 +519,7 @@ export async function handleCreateVault(projectName, password, confirmPassword, 
     keySlots,
     projects: initialData.projects,
     items: initialData.items,
+    trash: [],
     activeProjectId: projId,
     sessionExpiresAt: session.expiresAt
   });
@@ -597,11 +582,7 @@ export async function handleCreateAdditionalVault(projectName, password, confirm
   panelState.cachedActiveVaultId = newProfile.id;
 
   const session = await createSession(rawMek, 'session');
-  panelState.failedAttempts = 0;
-  panelState.lockoutUntil = 0;
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-    chrome.storage.session.remove(['sp_failed_attempts', 'sp_lockout_until']);
-  }
+  await clearVaultLockout(panelState.cachedActiveVaultId);
 
   panelState.isCreatingNewVaultFromLock = false;
   panelState.isRecoveryViewActive = false;
@@ -614,6 +595,7 @@ export async function handleCreateAdditionalVault(projectName, password, confirm
     keySlots,
     projects: initialData.projects,
     items: initialData.items,
+    trash: [],
     activeProjectId: projId,
     sessionExpiresAt: session.expiresAt
   });
@@ -639,30 +621,28 @@ export async function handleRestoreWithRecovery(phrase, newPassword, confirmPass
 
   try {
     const envelope = await getStoredVault();
-    const { vaultData, rawMek } = await decryptVaultWithRecovery(envelope, normPhrase);
+    const { vaultData } = await decryptVaultWithRecovery(envelope, normPhrase);
     const normalized = normalizeVaultData(vaultData);
     if (syncCachedFavicons) syncCachedFavicons(normalized.items);
 
-    const keyByPassword = await wrapMek(rawMek, newPassword, 'mek-pwd');
+    // Rotate MEK to maintain forward secrecy when resetting master password
+    const newMek = generateMek();
     const newRecoveryPhrase = generateRecoveryPhrase();
-    const keyByRecovery = await wrapMek(rawMek, normalizeRecoveryPhrase(newRecoveryPhrase), 'mek-rec');
+    const keyByPassword = await wrapMek(newMek, newPassword, 'mek-pwd');
+    const keyByRecovery = await wrapMek(newMek, normalizeRecoveryPhrase(newRecoveryPhrase), 'mek-rec');
     const keySlots = { keyByPassword, keyByRecovery };
-    const rekeyedEnvelope = await encryptVaultWithMek(normalized, rawMek, keySlots);
+    const rekeyedEnvelope = await encryptVaultWithMek(normalized, newMek, keySlots);
     await saveStoredVault(rekeyedEnvelope);
 
-    panelState.failedAttempts = 0;
-    panelState.lockoutUntil = 0;
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-      chrome.storage.session.remove(['sp_failed_attempts', 'sp_lockout_until']);
-    }
+    await clearVaultLockout(panelState.cachedActiveVaultId);
 
-    const session = await createSession(rawMek, 'session');
+    const session = await createSession(newMek, 'session');
     panelState.isRecoveryViewActive = false;
     panelState.newlyCreatedRecoveryPhrase = newRecoveryPhrase;
 
     updateState({
       isUnlocked: true,
-      rawMek,
+      rawMek: newMek,
       keySlots,
       projects: normalized.projects,
       items: normalized.items,

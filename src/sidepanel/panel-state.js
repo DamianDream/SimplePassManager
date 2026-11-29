@@ -80,6 +80,49 @@ export function getRemainingLockoutSeconds() {
   return 0;
 }
 
+export async function loadVaultLockout(vaultId = 'default') {
+  const key = `sp_lockout_${vaultId || 'default'}`;
+  let data = null;
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    data = await new Promise(resolve => chrome.storage.local.get(key, res => resolve(res ? res[key] : null)));
+  } else if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) data = JSON.parse(raw);
+    } catch (_) {}
+  }
+  panelState.failedAttempts = data?.failedAttempts || 0;
+  panelState.lockoutUntil = data?.lockoutUntil || 0;
+  return { failedAttempts: panelState.failedAttempts, lockoutUntil: panelState.lockoutUntil };
+}
+
+export async function saveVaultLockout(vaultId = 'default', failedAttempts, lockoutUntil) {
+  const key = `sp_lockout_${vaultId || 'default'}`;
+  const data = { failedAttempts, lockoutUntil };
+  panelState.failedAttempts = failedAttempts;
+  panelState.lockoutUntil = lockoutUntil;
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    await new Promise(resolve => chrome.storage.local.set({ [key]: data }, resolve));
+  } else if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch (_) {}
+  }
+}
+
+export async function clearVaultLockout(vaultId = 'default') {
+  const key = `sp_lockout_${vaultId || 'default'}`;
+  panelState.failedAttempts = 0;
+  panelState.lockoutUntil = 0;
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    await new Promise(resolve => chrome.storage.local.remove(key, resolve));
+  } else if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(key);
+    } catch (_) {}
+  }
+}
+
 export function saveFormDraftFromDOM() {
   const form = document.getElementById('sp-item-form');
   if (!form) return;

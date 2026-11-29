@@ -28,7 +28,9 @@ import {
   getActiveVaultId,
   getVaultProfiles,
   deleteVaultProfile,
-  clearStoredVault
+  clearStoredVault,
+  bitwardenJsonToItems,
+  csvToItems
 } from '../../core/storage.js';
 import { createSession, destroySession } from '../../core/session.js';
 import { startAutolock } from '../autolock.js';
@@ -36,6 +38,9 @@ import { requestPermission } from '../../core/permissions.js';
 import {
   unwrapMekWithPassword,
   wrapMek,
+  generateMek,
+  generateRecoveryPhrase,
+  normalizeRecoveryPhrase,
   encryptVaultWithMek,
   validateMasterPassword
 } from '../../core/crypto.js';
@@ -311,9 +316,8 @@ export function attachSettingsHandlers({ renderApp, updateActiveTabDomain }) {
       const errBox = document.getElementById('sp-change-pwd-err');
 
       const envelope = await getStoredVault();
-      let currentMek = state.rawMek;
       try {
-        currentMek = await unwrapMekWithPassword(envelope, oldPwd);
+        await unwrapMekWithPassword(envelope, oldPwd);
       } catch (_) {
         if (errBox) {
           errBox.innerText = t('auth.invalid_master_pwd');
@@ -339,32 +343,34 @@ export function attachSettingsHandlers({ renderApp, updateActiveTabDomain }) {
       }
 
       try {
-        const newKeyByPassword = await wrapMek(currentMek, newPwd, 'mek-pwd');
-        state.rawMek = currentMek;
-        if (!state.keySlots) {
-          state.keySlots = {
-            keyByPassword: envelope.keyByPassword,
-            keyByRecovery: envelope.keyByRecovery
-              ? { ...envelope.keyByRecovery, aad: envelope.keyByRecovery.aad ?? false }
-              : null
-          };
-        }
-        state.keySlots.keyByPassword = newKeyByPassword;
+        // Rotate the MEK too: re-wrapping the old one would leave the old password (or a leaked MEK)
+        // able to open any older copy of the vault. A new MEK needs a new recovery slot, hence a new phrase.
+        const newMek = generateMek();
+        const newRecoveryPhrase = generateRecoveryPhrase();
+        const keySlots = {
+          keyByPassword: await wrapMek(newMek, newPwd, 'mek-pwd'),
+          keyByRecovery: await wrapMek(newMek, normalizeRecoveryPhrase(newRecoveryPhrase), 'mek-rec')
+        };
+        // Set before saving so a queued persistVaultChanges cannot write the vault back under the old key
+        state.rawMek = newMek;
+        state.keySlots = keySlots;
 
         const vaultData = {
           version: 3,
           updatedAt: new Date().toISOString(),
           projects: state.projects,
-          items: state.items
+          items: state.items,
+          trash: state.trash || []
         };
-        const updatedEnvelope = await encryptVaultWithMek(vaultData, currentMek, state.keySlots);
+        const updatedEnvelope = await encryptVaultWithMek(vaultData, newMek, keySlots);
         await saveStoredVault(updatedEnvelope);
 
-        const session = await createSession(currentMek, state.lockInterval || 'session');
+        const session = await createSession(newMek, state.lockInterval || 'session');
         panelState.isChangePwdOpen = false;
+        panelState.newlyCreatedRecoveryPhrase = newRecoveryPhrase;
         updateState({
-          rawMek: currentMek,
-          keySlots: state.keySlots,
+          rawMek: newMek,
+          keySlots,
           sessionExpiresAt: session.expiresAt
         });
         showToast(t('toasts.pwd_changed_success'));
@@ -449,7 +455,7 @@ export function attachSettingsHandlers({ renderApp, updateActiveTabDomain }) {
       const format = panelState.selectedExportFormat || 'spbackup';
       const activeProj = getActiveProject();
       const projectItems = getActiveProjectItems();
-      const allItems = projectItems.length > 0 ? projectItems : state.items;
+      const allItems = format === 'spbackup' ? state.items : projectItems;
 
       let itemsToExport = allItems;
       if (panelState.exportSelectedTags.size > 0) {
@@ -457,10 +463,11 @@ export function attachSettingsHandlers({ renderApp, updateActiveTabDomain }) {
           const itemTags = getItemTags(item);
           return itemTags.some(t => panelState.exportSelectedTags.has(t));
         });
-        if (itemsToExport.length === 0) {
-          showToast(t('settings.export_no_matching_items'));
-          return;
-        }
+      }
+
+      if (itemsToExport.length === 0) {
+        showToast(t('settings.export_no_matching_items'));
+        return;
       }
 
       const projName = activeProj?.name
@@ -479,6 +486,115 @@ export function attachSettingsHandlers({ renderApp, updateActiveTabDomain }) {
         fileName: `passwords-${projName}${tagSuffix}`
       };
       renderApp();
+    });
+  }
+
+  const btnDownloadCsvTemplate = document.getElementById('sp-download-csv-template');
+  if (btnDownloadCsvTemplate) {
+    btnDownloadCsvTemplate.addEventListener('click', e => {
+      e.preventDefault();
+      const templateContent = 'login, pass, name, tag, url, note\r\nuser@example.com, P@ssw0rd123!, Google, Work, https://google.com, Primary work account\r\n';
+      const blob = new Blob([templateContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'simplepass-template.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  // Unified import: .spbackup (encrypted), Bitwarden JSON, plain JSON item list, CSV
+  const btnTriggerImportUnified = document.getElementById('sp-btn-trigger-import-unified');
+  const importUnifiedFileInput = document.getElementById('sp-import-unified-file-input');
+  if (btnTriggerImportUnified && importUnifiedFileInput) {
+    btnTriggerImportUnified.addEventListener('click', () => {
+      importUnifiedFileInput.value = '';
+      importUnifiedFileInput.click();
+    });
+
+    importUnifiedFileInput.addEventListener('change', async e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      try {
+        const content = await file.text();
+        const activeProj = getActiveProject();
+        const targetProjId = activeProj ? activeProj.id : (state.projects[0]?.id || 'proj_default');
+        const fileName = (file.name || '').toLowerCase();
+        const isBackup = fileName.endsWith('.spbackup');
+        const isJson = isBackup || fileName.endsWith('.json') || (!fileName.endsWith('.csv') && content.trim().startsWith('{'));
+
+        let importedItems = [];
+        let newCategories = [];
+
+        if (isJson) {
+          const parsed = JSON.parse(content);
+          if (isBackup || (parsed && parsed.data && (parsed.salt || parsed.iv || parsed.keyByPassword))) {
+            // Encrypted backup: password prompt and decryption continue in the import backup modal
+            panelState.importBackupData = { envelope: parsed, targetProjId };
+            renderApp();
+            return;
+          }
+          if (parsed.encrypted === true && Array.isArray(parsed.items)) {
+            alert(t('toasts.bitwarden_encrypted_err'));
+            return;
+          }
+          if (Array.isArray(parsed.items)) {
+            const res = bitwardenJsonToItems(parsed, targetProjId);
+            importedItems = res.items;
+            newCategories = res.newCategories;
+          } else if (Array.isArray(parsed)) {
+            importedItems = parsed.map((item, idx) => ({
+              id: item.id || `item_${Date.now()}_${idx}`,
+              projectId: targetProjId,
+              title: item.title || item.name || 'Untitled',
+              username: item.username || item.login || '',
+              password: item.password || item.pass || '',
+              url: item.url || '',
+              notes: item.notes || '',
+              category: (Array.isArray(item.tags) && item.tags[0]) || item.category || 'Work',
+              tags: Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : [item.category || 'Work'],
+              updatedAt: new Date().toISOString()
+            }));
+          } else {
+            alert(t('toasts.json_invalid_format'));
+            return;
+          }
+        } else {
+          const res = csvToItems(content, targetProjId);
+          importedItems = res.items;
+          newCategories = res.newCategories;
+        }
+
+        if (!importedItems || importedItems.length === 0) {
+          alert(t('settings.csv_import_empty'));
+          return;
+        }
+
+        // Register any newly discovered tags
+        const addedCategories = newCategories.filter(
+          tag => !state.categories.some(c => c.toLowerCase() === tag.toLowerCase())
+        );
+        if (addedCategories.length > 0) {
+          state.categories.push(...addedCategories);
+          const cfg = await getStoredConfig();
+          await saveStoredConfig({
+            ...cfg,
+            categories: state.categories.filter(c => c !== 'All')
+          });
+        }
+
+        // Fresh ids: source ids (e.g. a re-imported own export) would collide with existing items, and item actions go by id
+        importedItems = importedItems.map(item => ({ ...item, id: `item_${crypto.randomUUID()}` }));
+        updateState({ items: [...state.items, ...importedItems] });
+        await persistVaultChanges();
+
+        showToast(t('settings.csv_import_success', { count: importedItems.length }));
+        renderApp();
+      } catch (err) {
+        alert(t('toasts.import_error') + ': ' + err.message);
+      }
     });
   }
 

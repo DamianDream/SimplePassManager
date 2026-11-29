@@ -107,12 +107,12 @@ export function renderItemFormView() {
       }
 
       <form id="sp-item-form" novalidate style="display:flex; flex-direction:column; gap:12px;">
-        <input type="hidden" id="sp-item-id" value="${item.id}" />
+        <input type="hidden" id="sp-item-id" value="${escapeHtml(item.id)}" />
 
         <div class="sp-form-group">
           <label class="sp-label">${t('footer.db_project')}</label>
           <div class="sp-custom-select-wrap" id="sp-project-select-wrap">
-            <input type="hidden" id="sp-item-project" value="${currentProject.id}" />
+            <input type="hidden" id="sp-item-project" value="${escapeHtml(currentProject.id)}" />
             <div class="sp-select-trigger" id="sp-project-select-trigger" tabindex="0" role="combobox" aria-expanded="false">
               <span class="sp-select-trigger-text" id="sp-project-select-label">${escapeHtml(currentProject.name)}</span>
               <button type="button" class="sp-input-action-btn" id="sp-project-dropdown-toggle" title="${t('footer.db_project')}" tabindex="-1">
@@ -199,7 +199,7 @@ export function renderItemFormView() {
                     <span style="color:var(--text-dim); font-size:10px;">${new Date(ph.createdAt || ph.lastUsed || Date.now()).toLocaleDateString()}</span>
                     <span style="font-family:monospace; color:var(--text-dim); font-size:11px;">••••••••</span>
                     <div style="display:flex; align-items:center; gap:4px;">
-                      <button type="button" class="sp-btn-icon" data-action="copy-history-pwd" data-pwd="${escapeHtml(ph.password)}" style="width:22px; height:22px; padding:3px;" title="${t('vault.copy_password')}">
+                      <button type="button" class="sp-btn-icon" data-action="copy-history-pwd" data-pwd="${escapeHtml(ph.password)}" style="width:22px; height:22px; padding:3px;" title="${t('vault.copy_pwd')}">
                         ${icons.iCopy}
                       </button>
                       <button type="button" class="sp-btn-secondary" data-action="restore-history-pwd" data-pwd="${escapeHtml(ph.password)}" style="font-size:10px; padding:2px 6px;">

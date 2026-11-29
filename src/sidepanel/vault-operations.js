@@ -177,10 +177,10 @@ export async function deleteItem(id, { renderApp } = {}) {
       showToast(t('toasts.pass_deleted_sync'));
     } catch (err) {
       console.warn('PASS CLI delete error:', err);
-      showToast(t('trash.deleted_toast') || t('toasts.item_deleted'));
+      showToast(t('trash.deleted_toast') || t('toasts.pass_deleted'));
     }
   } else {
-    showToast(t('trash.deleted_toast') || t('toasts.item_deleted'));
+    showToast(t('trash.deleted_toast') || t('toasts.pass_deleted'));
   }
 }
 
@@ -242,95 +242,6 @@ export function syncCachedFaviconsFromItems(items) {
       }
     }
   });
-}
-
-export function parseCsvFile(csvContent) {
-  const rows = [];
-  let currentRow = [];
-  let currentVal = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < csvContent.length; i++) {
-    const char = csvContent[i];
-    const nextChar = csvContent[i + 1];
-
-    if (inQuotes) {
-      if (char === '"' && nextChar === '"') {
-        currentVal += '"';
-        i++;
-      } else if (char === '"') {
-        inQuotes = false;
-      } else {
-        currentVal += char;
-      }
-    } else {
-      if (char === '"') {
-        inQuotes = true;
-      } else if (char === ',') {
-        currentRow.push(currentVal.trim());
-        currentVal = '';
-      } else if (char === '\r') {
-        // skip carriage return
-      } else if (char === '\n') {
-        currentRow.push(currentVal.trim());
-        if (currentRow.some(c => c.length > 0)) {
-          rows.push(currentRow);
-        }
-        currentRow = [];
-        currentVal = '';
-      } else {
-        currentVal += char;
-      }
-    }
-  }
-  if (currentVal || currentRow.length) {
-    currentRow.push(currentVal.trim());
-    if (currentRow.some(c => c.length > 0)) {
-      rows.push(currentRow);
-    }
-  }
-
-  if (rows.length < 2) {
-    throw new Error(t('settings.csv_import_empty') || 'CSV file is empty');
-  }
-
-  const headers = rows[0].map(h => h.toLowerCase().replace(/[^a-z0-9_]/g, ''));
-  const findCol = (...names) => {
-    return headers.findIndex(h => names.some(n => h === n || h.includes(n)));
-  };
-
-  const colTitle = findCol('name', 'title', 'site');
-  const colUrl = findCol('url', 'uri', 'website', 'login_uri');
-  const colUser = findCol('username', 'login', 'email', 'user');
-  const colPass = findCol('password', 'pass');
-  const colNotes = findCol('notes', 'note', 'comment');
-  const colCategory = findCol('category', 'folder', 'group');
-
-  if (colPass === -1 && colTitle === -1) {
-    throw new Error(t('toasts.csv_header_err'));
-  }
-
-  const items = [];
-  for (let i = 1; i < rows.length; i++) {
-    const row = rows[i];
-    const password = colPass !== -1 ? (row[colPass] || '') : '';
-    const title = colTitle !== -1 ? (row[colTitle] || '') : '';
-    if (!password && !title) continue;
-
-    items.push({
-      id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-      title: title || 'Untitled',
-      password: password,
-      username: colUser !== -1 ? (row[colUser] || '') : '',
-      url: colUrl !== -1 ? (row[colUrl] || '') : '',
-      notes: colNotes !== -1 ? (row[colNotes] || '') : '',
-      category: colCategory !== -1 && row[colCategory] ? row[colCategory].trim() : '',
-      tags: colCategory !== -1 && row[colCategory] ? [row[colCategory].trim()] : [],
-      updatedAt: new Date().toISOString()
-    });
-  }
-
-  return items;
 }
 
 export async function handleSyncPassProject(projectId) {

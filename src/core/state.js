@@ -175,6 +175,7 @@ export async function lockVault() {
   state.keySlots = null;
   state.projects = [];
   state.items = [];
+  state.trash = [];
   state.activeProjectId = null;
   state.selectedItem = null;
   state.isEditing = false;
